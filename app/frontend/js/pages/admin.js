@@ -63,7 +63,7 @@ function editAccount(id) {
     d.innerHTML = `<h2 style="margin-top:0">Edit ${pro ? "employee" : "student"}</h2>
   <label for="an">Name</label><input id="an" value="${escapeHtml(u.name || "")}">
   <label for="ai">${pro ? "Employee ID" : "Student ID"}</label><input id="ai" value="${escapeHtml(u[idKey] || "")}">
-  <label for="ac">${pro ? "Department" : "Course and year"}</label>${pro ? `<select id="ac">${DEPTS.map(x => `<option ${u.dept === x ? "selected" : ""}>${x}</option>`).join("")}</select>` : `<input id="ac" value="${escapeHtml(u.course || "")}">`}
+  <label for="ac">${pro ? "Department" : "Course and year"}</label>${pro ? `<select id="ac"><option value="">Not set</option>${DEPTS.map(x => `<option ${u.dept === x ? "selected" : ""}>${x}</option>`).join("")}</select>` : `<input id="ac" value="${escapeHtml(u.course || "")}">`}
   <label for="ae">Email</label><input id="ae" type="email" value="${escapeHtml(u.email || "")}">
   <label for="ap">New password (optional)</label><input id="ap" type="password" autocomplete="new-password" placeholder="Leave empty to keep it">
   <div class="err" id="aerr" role="alert"></div>

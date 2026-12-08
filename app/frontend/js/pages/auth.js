@@ -124,7 +124,7 @@ function renderAuthPage() {
   <p class="lead">Students book make-up exams with their professors. Professors post availability and manage requests.</p>
   <div class="card"><div class="tabs" role="group" aria-label="Portal"><button data-pt="student" class="${pr ? "" : "on"}">Student portal</button><button data-pt="professor" class="${pr ? "on" : ""}">Professor portal</button></div>
   <div class="tabs"><button data-t="signup" class="${su ? "on" : ""}">Sign up</button><button data-t="login" class="${su ? "" : "on"}">Log in</button></div>
-  ${su ? f("n", "Full name") + (pr ? f("emp", "Employee ID") + `<label for="dp">Department</label><select id="dp">${DEPTS.map(d => `<option>${d}</option>`).join("")}</select>` : f("sid", "Student ID") + f("crs", "Course and year", "BSIT-3")) : ""}
+  ${su ? f("n", "Full name") + (pr ? f("emp", "Employee ID") : f("sid", "Student ID")) : ""}
   <label for="e">${su ? "Email" : pr ? "Email or Employee ID" : "Email or Student ID"}</label><input id="e" type="${su ? "email" : "text"}" autocomplete="username">
   <label for="p">Password</label><div class="pw"><input id="p" type="password" autocomplete="${su ? "new-password" : "current-password"}"><button type="button" class="eye" id="eye" aria-label="Show password" aria-pressed="false" title="Show password"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg></button></div>
   <div class="err" role="alert">${escapeHtml(uiState.err)}</div>
@@ -155,11 +155,12 @@ async function authSubmit(su, pr) {
     const e = g("e").toLowerCase(), p = $("#p").value, fail = authFail;
     if (!e || !p) { return fail("Fill in every field.", ...(!e ? ["e"] : []), ...(!p ? ["p"] : [])); }
     if (su) {
-        const n = g("n"), sid = g("sid"), crs = g("crs"), emp = g("emp");
-        const need = pr ? { n, emp } : { n, sid, crs }, missing = Object.keys(need).filter(k => !need[k]);
+        const n = g("n"), sid = g("sid"), emp = g("emp");
+        const need = pr ? { n, emp } : { n, sid }, missing = Object.keys(need).filter(k => !need[k]);
         if (missing.length) { return fail("Fill in every field.", ...missing); }
         if (p.length < 6) { return fail("Use a password with at least 6 characters.", "p"); }
-        const rec = pr ? { name: n, email: e, empId: emp, dept: $("#dp").value, status: "GREEN" } : { name: n, email: e, sid, course: crs };
+        // Department (professors) and Course and year (students) are filled in later from the sidebar.
+        const rec = pr ? { name: n, email: e, empId: emp, dept: "", status: "GREEN" } : { name: n, email: e, sid, course: "" };
         if (API_MODE) {
             try { await api("POST", "/api/auth/register", { ...rec, role, password: p }); } catch (x) { return fail(x.message, "e", pr ? "emp" : "sid"); }
             return apiLogin(e, p, role);
@@ -177,42 +178,62 @@ async function authSubmit(su, pr) {
     uiState.err = ""; uiState.page = "home"; save(); renderApp();
 }
 
-/** First-time setup: subjects and basics. */
+/** First-time setup (the page right after sign-in): Course, Year, Contact and Subjects (Department for professors). */
 function renderOnboardingPage() {
     const u = currentUser();
     const t = u.role === "professor";
     if (!uiState.sel.length && u.subjects.length) {
         uiState.sel = [...u.subjects];
     }
-    app.innerHTML = `<h1>${t ? "Set up your professor profile" : "Which subjects are you enrolled in?"}</h1>
-  <p class="lead">${t ? "Choose the subjects you teach and tell students about yourself. You can add a photo and availability next." : "Choose your interests. We'll show these subjects first."}</p>
-  <div class="card">${subjectChips(uiState.sel)}
-  ${t ? `<label for="bio">About you</label><textarea id="bio" rows="3" placeholder="Your background and how you teach">${escapeHtml(u.bio || "")}</textarea>
-  <div class="grid2"><div><label for="dept">Department</label><select id="dept">${DEPTS.map(d => `<option ${(u.dept || "IT") === d ? "selected" : ""}>${d}</option>`).join("")}</select></div>
-  <div><label for="exp">Experience</label><input id="exp" value="${escapeHtml(u.exp || "")}" placeholder="e.g. 3 yrs"></div></div>` :
-        `<div class="grid2"><div><label for="sid">Student ID</label><input id="sid" value="${escapeHtml(u.sid || "")}"></div><div><label for="crs">Course and year</label><input id="crs" value="${escapeHtml(u.course || "")}" placeholder="BSIT-3"></div></div>`}
-  <div class="err" role="alert">${escapeHtml(uiState.err)}</div>
+    // Saved course looks like "BSIT-3": split it back into course and year for the form.
+    const m = /^(.*?)-?(\d)$/.exec(u.course || "");
+    const crsVal = m ? m[1] : (u.course || ""), yrVal = m ? m[2] : "";
+    const YEARS = ["1", "2", "3", "4", "5"];
+    const who = t
+        ? `<label for="dept">Department</label><select id="dept"><option value="">Select your department</option>${DEPTS.map(d => `<option ${u.dept === d ? "selected" : ""}>${d}</option>`).join("")}</select>`
+        : `<div class="grid2"><div><label for="crs">Course</label><input id="crs" value="${escapeHtml(crsVal)}" placeholder="e.g. BSIT" autocomplete="off"></div>
+  <div><label for="yr">Year</label><select id="yr"><option value="">Select year</option>${YEARS.map(y => `<option value="${y}" ${yrVal === y ? "selected" : ""}>Year ${y}</option>`).join("")}</select></div></div>`;
+    app.innerHTML = `<h1>${t ? "Set up your professor profile" : "Tell us about your studies"}</h1>
+  <p class="lead">${t ? "Add your department, contact and the subjects you teach. You can add a photo and availability next." : "Add your course, year, contact and the subjects you are enrolled in. We'll show these subjects first."}</p>
+  <div class="card">${who}
+  <label for="phone">Contact number</label><input id="phone" type="tel" value="${escapeHtml(u.phone || "")}" placeholder="e.g. 0917 123 4567" autocomplete="tel">
+  ${t ? `<label for="exp">Experience</label><input id="exp" value="${escapeHtml(u.exp || "")}" placeholder="e.g. 3 yrs">` : ""}
+  ${t ? (u.empId ? "" : `<label for="eid">Employee ID</label><input id="eid" autocomplete="off">`) : (u.sid ? "" : `<label for="sid">Student ID</label><input id="sid" autocomplete="off">`)}
+  <label>${t ? "Subjects you teach" : "Subjects you are enrolled in"}</label>${subjectChips(uiState.sel)}
+  ${t ? `<label for="bio">About you</label><textarea id="bio" rows="3" placeholder="Your background and how you teach">${escapeHtml(u.bio || "")}</textarea>` : ""}
+  <div class="err" role="alert" id="oerr">${escapeHtml(uiState.err)}</div>
   <p><button class="primary" id="fin">Continue to dashboard</button></p></div>`;
     bindChipToggles(uiState.sel);
+    const bad = (msg, id) => { $("#oerr").textContent = msg; if (id && $("#" + id)) { $("#" + id).classList.add("bad"); $("#" + id).focus(); } };
+    app.querySelectorAll("input, select").forEach(i => i.oninput = () => i.classList.remove("bad"));
     $("#fin").onclick = () => {
-        if (!uiState.sel.length) {
-            uiState.err = "Choose at least one subject.";
-            return renderOnboardingPage();
-        }
-        u.subjects = [...uiState.sel];
-        u.phone = u.phone || "";
+        app.querySelectorAll(".bad").forEach(i => i.classList.remove("bad"));
+        const phone = $("#phone").value.trim();
         if (t) {
+            const eid = $("#eid") ? $("#eid").value.trim() : "";
+            if (!$("#dept").value) { return bad("Select your department.", "dept"); }
+            if (!u.empId && !eid) { return bad("Fill in your Employee ID.", "eid"); }
+        }
+        else {
+            const crs = $("#crs").value.trim(), yr = $("#yr").value;
+            const sid = $("#sid") ? $("#sid").value.trim() : u.sid;
+            if (!crs) { return bad("Enter your course.", "crs"); }
+            if (!yr) { return bad("Select your year.", "yr"); }
+            if (!sid) { return bad("Fill in your Student ID.", "sid"); }
+            if (DB.users.some(x => x.id !== u.id && x.sid === sid)) { return bad("That Student ID is already registered to another account.", "sid"); }
+            u.sid = sid; u.course = crs + "-" + yr; u.hours = u.hours || 5;
+        }
+        if (!uiState.sel.length) { return bad("Choose at least one subject."); }
+        u.subjects = [...uiState.sel];
+        u.phone = phone;
+        if (t) {
+            const eid = $("#eid") ? $("#eid").value.trim() : "";
+            u.dept = $("#dept").value; u.status = "GREEN";
+            if (eid) { u.empId = eid; }
             u.bio = $("#bio").value.trim() || "New professor on CATC-Queue.";
-            u.dept = $("#dept").value; u.status = "GREEN"; u.empId = u.empId || "E-" + Date.now().toString().slice(-6);
             u.exp = $("#exp").value.trim() || "New";
             u.avail = u.avail || { days: ["Mon", "Tue", "Wed", "Thu", "Fri"], from: "16:00", to: "20:00" };
             u.cemail = u.cemail || u.email;
-        }
-        else {
-            const sid = $("#sid").value.trim();
-            if (!sid || !$("#crs").value.trim()) { uiState.err = "Fill in Student ID and Course and year."; return renderOnboardingPage(); }
-            if (DB.users.some(x => x.id !== u.id && x.sid === sid)) { uiState.err = "That Student ID is already registered to another account."; return renderOnboardingPage(); }
-            u.sid = sid; u.course = $("#crs").value.trim(); u.hours = u.hours || 5;
         }
         u.done = true;
         uiState.err = "";

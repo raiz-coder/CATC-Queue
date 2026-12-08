@@ -27,7 +27,7 @@ function renderProfilePage() {
   <label>Student ratings</label><div>${ratingLabel({ id: u.id, real: 1 })}</div>
   <div class="grid2"><div><label for="phone">Contact number</label><input id="phone" type="tel" value="${escapeHtml(u.phone)}"></div>
   <div><label for="cem">Contact email</label><input id="cem" type="email" value="${escapeHtml(u.cemail || u.email)}"></div></div>
-  <div class="grid2"><div><label for="dept">Department</label><select id="dept">${DEPTS.map(d => `<option ${(u.dept || "IT") === d ? "selected" : ""}>${d}</option>`).join("")}</select></div>
+  <div class="grid2"><div><label for="dept">Department</label><select id="dept"><option value="">Select department</option>${DEPTS.map(d => `<option ${u.dept === d ? "selected" : ""}>${d}</option>`).join("")}</select></div>
   <div><label for="exp">Experience</label><input id="exp" value="${escapeHtml(u.exp)}"></div></div>
   <label for="bio">About you</label><textarea id="bio" rows="3">${escapeHtml(u.bio)}</textarea>`
         : `<div class="grid2"><div><label for="phone">Contact number</label><input id="phone" type="tel" value="${escapeHtml(u.phone)}"></div>

@@ -6,7 +6,7 @@
 const STORAGE_KEY = "catcqueue";
 
 /** Backend URL, e.g. "http://localhost:8080". Leave empty to run in the browser only (demo mode). */
-const API_BASE = "http://localhost:8080";
+const API_BASE = "";
 const API_MODE = !!API_BASE; // unchanged so previously saved accounts keep working
 
 /**

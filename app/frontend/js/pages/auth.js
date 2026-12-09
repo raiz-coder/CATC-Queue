@@ -178,6 +178,46 @@ async function authSubmit(su, pr) {
     uiState.err = ""; uiState.page = "home"; save(); renderApp();
 }
 
+/**
+ * Course / Major / Year fields, shared by the first-time setup page and the Profile page.
+ * The value is saved as one string in user.course, e.g. "BS in Business Administration (Marketing Management), Year 3".
+ */
+function parseCourse(str) {
+    const s = str || "", prog = COURSES.find(c => s.startsWith(c[0]));
+    const major = prog ? (prog[1].find(m => s.includes("(" + m + ")")) || "") : "";
+    const y = /Year (\d)/.exec(s);
+    return { prog: prog ? prog[0] : "", major, year: y ? y[1] : "" };
+}
+
+function courseFieldsHtml(saved) {
+    const c = parseCourse(saved), prog = COURSES.find(x => x[0] === c.prog), majors = prog ? prog[1] : [];
+    const opt = (v, sel, label) => `<option value="${escapeHtml(v)}" ${sel ? "selected" : ""}>${escapeHtml(label || v)}</option>`;
+    return `<div class="grid2" id="crsrow" style="${majors.length ? "" : "grid-template-columns:1fr"}">
+  <div><label for="crs">Course</label><select id="crs"><option value="">Select your course</option>${COURSES.map(x => opt(x[0], x[0] === c.prog)).join("")}</select></div>
+  <div id="mjrbox" ${majors.length ? "" : "hidden"}><label for="mjr">Major</label><select id="mjr"><option value="">Select your major</option>${majors.map(m => opt(m, m === c.major)).join("")}</select></div></div>
+  <label for="yr">Year</label><select id="yr"><option value="">Select year</option>${YEAR_LEVELS.map(y => opt(y, y === c.year, "Year " + y)).join("")}</select>`;
+}
+
+/** Shows the Major dropdown only for courses that have majors. Call after the fields are on the page. */
+function bindCourseFields() {
+    $("#crs").onchange = () => {
+        const prog = COURSES.find(x => x[0] === $("#crs").value), majors = prog ? prog[1] : [];
+        $("#mjr").innerHTML = `<option value="">Select your major</option>${majors.map(m => `<option>${escapeHtml(m)}</option>`).join("")}`;
+        $("#mjrbox").hidden = !majors.length;
+        $("#crsrow").style.gridTemplateColumns = majors.length ? "" : "1fr";
+        $("#crs").classList.remove("bad");
+    };
+}
+
+/** Reads the fields. Returns { error, id } when something is missing, otherwise { value }. */
+function readCourseFields() {
+    const p = $("#crs").value, prog = COURSES.find(x => x[0] === p), major = $("#mjr").value, yr = $("#yr").value;
+    if (!p) { return { error: "Select your course.", id: "crs" }; }
+    if (prog[1].length && !major) { return { error: "Select your major.", id: "mjr" }; }
+    if (!yr) { return { error: "Select your year.", id: "yr" }; }
+    return { value: p + (major ? " (" + major + ")" : "") + ", Year " + yr };
+}
+
 /** First-time setup (the page right after sign-in): Course, Year, Contact and Subjects (Department for professors). */
 function renderOnboardingPage() {
     const u = currentUser();
@@ -185,14 +225,9 @@ function renderOnboardingPage() {
     if (!uiState.sel.length && u.subjects.length) {
         uiState.sel = [...u.subjects];
     }
-    // Saved course looks like "BSIT-3": split it back into course and year for the form.
-    const m = /^(.*?)-?(\d)$/.exec(u.course || "");
-    const crsVal = m ? m[1] : (u.course || ""), yrVal = m ? m[2] : "";
-    const YEARS = ["1", "2", "3", "4", "5"];
     const who = t
         ? `<label for="dept">Department</label><select id="dept"><option value="">Select your department</option>${DEPTS.map(d => `<option ${u.dept === d ? "selected" : ""}>${d}</option>`).join("")}</select>`
-        : `<div class="grid2"><div><label for="crs">Course</label><input id="crs" value="${escapeHtml(crsVal)}" placeholder="e.g. BSIT" autocomplete="off"></div>
-  <div><label for="yr">Year</label><select id="yr"><option value="">Select year</option>${YEARS.map(y => `<option value="${y}" ${yrVal === y ? "selected" : ""}>Year ${y}</option>`).join("")}</select></div></div>`;
+        : courseFieldsHtml(u.course);
     app.innerHTML = `<h1>${t ? "Set up your professor profile" : "Tell us about your studies"}</h1>
   <p class="lead">${t ? "Add your department, contact and the subjects you teach. You can add a photo and availability next." : "Add your course, year, contact and the subjects you are enrolled in. We'll show these subjects first."}</p>
   <div class="card">${who}
@@ -204,6 +239,7 @@ function renderOnboardingPage() {
   <div class="err" role="alert" id="oerr">${escapeHtml(uiState.err)}</div>
   <p><button class="primary" id="fin">Continue to dashboard</button></p></div>`;
     bindChipToggles(uiState.sel);
+    if (!t) { bindCourseFields(); }
     const bad = (msg, id) => { $("#oerr").textContent = msg; if (id && $("#" + id)) { $("#" + id).classList.add("bad"); $("#" + id).focus(); } };
     app.querySelectorAll("input, select").forEach(i => i.oninput = () => i.classList.remove("bad"));
     $("#fin").onclick = () => {
@@ -215,13 +251,12 @@ function renderOnboardingPage() {
             if (!u.empId && !eid) { return bad("Fill in your Employee ID.", "eid"); }
         }
         else {
-            const crs = $("#crs").value.trim(), yr = $("#yr").value;
+            const cf = readCourseFields();
             const sid = $("#sid") ? $("#sid").value.trim() : u.sid;
-            if (!crs) { return bad("Enter your course.", "crs"); }
-            if (!yr) { return bad("Select your year.", "yr"); }
+            if (cf.error) { return bad(cf.error, cf.id); }
             if (!sid) { return bad("Fill in your Student ID.", "sid"); }
             if (DB.users.some(x => x.id !== u.id && x.sid === sid)) { return bad("That Student ID is already registered to another account.", "sid"); }
-            u.sid = sid; u.course = crs + "-" + yr; u.hours = u.hours || 5;
+            u.sid = sid; u.course = cf.value; u.hours = u.hours || 5;
         }
         if (!uiState.sel.length) { return bad("Choose at least one subject."); }
         u.subjects = [...uiState.sel];

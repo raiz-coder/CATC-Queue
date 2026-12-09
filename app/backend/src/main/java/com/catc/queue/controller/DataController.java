@@ -3,6 +3,7 @@ import com.catc.queue.entity.*;
 import com.catc.queue.repository.*;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.time.Instant;
 import java.util.*;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
@@ -17,7 +18,7 @@ public class DataController {
   public DataController(AccountRepository a,RequestRepository r,PasswordEncoder e,ObjectMapper o){accounts=a;requests=r;enc=e;om=o;}
   private ResponseStatusException err(HttpStatus s,String m){ return new ResponseStatusException(s,m); }
   private ObjectNode json(String s){ try { return (ObjectNode) om.readTree(s); } catch(Exception e){ throw new IllegalStateException(e); } }
-  private ObjectNode profile(Account a){ ObjectNode n=json(a.profile); n.put("id",a.id); n.put("role",a.role); return n; }
+  private ObjectNode profile(Account a){ ObjectNode n=json(a.profile); n.put("id",a.id); n.put("role",a.role); n.put("lastSeen",a.lastSeen==null?0L:a.lastSeen.toEpochMilli()); return n; }
   private Account me(Authentication au){ return accounts.findById(au.getName()).orElseThrow(()->err(HttpStatus.UNAUTHORIZED,"Unknown account")); }
 
   @ExceptionHandler(DataIntegrityViolationException.class)
@@ -39,13 +40,16 @@ public class DataController {
   /** Everything the signed-in user may see. Logging in = calling this with Basic credentials. */
   @GetMapping("/data") public Map<String,Object> data(Authentication au){
     Account me=me(au); boolean admin=me.role.equals("admin"), student=me.role.equals("student");
+    me.lastSeen=Instant.now(); accounts.touch(me.id,me.lastSeen);   // logging in = calling this, so record it
     List<RequestRec> rs=admin?requests.findAll():student?requests.findByStudentId(me.id):requests.findByProfessorId(me.id);
     Set<String> ids=new HashSet<>(List.of(me.id)); rs.forEach(r->{ids.add(r.studentId);ids.add(r.professorId);});
     List<ObjectNode> users=accounts.findAll().stream().filter(a->admin||ids.contains(a.id)||(student&&a.role.equals("professor"))).map(this::profile).toList();
     return Map.of("me",me.id,"users",users,"requests",rs.stream().map(r->json(r.json)).toList());
   }
+  /** Heartbeat from the app every ~30 s while someone is signed in. Powers the admin's online badge and the last_seen column. */
+  @PostMapping("/presence") public void presence(Authentication au){ accounts.touch(me(au).id,Instant.now()); }
   @PutMapping("/users/me") public void updateMe(Authentication au,@RequestBody ObjectNode b){
-    Account a=me(au); b.remove("pw"); b.remove("password"); b.put("id",a.id); b.put("role",a.role);
+    Account a=me(au); b.remove("pw"); b.remove("password"); b.remove("lastSeen"); b.put("id",a.id); b.put("role",a.role);
     String email=b.path("email").asText(a.email).trim().toLowerCase();
     accounts.findByEmail(email).filter(x->!x.id.equals(a.id)).ifPresent(x->{ throw err(HttpStatus.CONFLICT,"That email belongs to another account"); });
     a.email=email; b.put("email",email);

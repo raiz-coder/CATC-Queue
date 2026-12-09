@@ -6,7 +6,7 @@
 const STORAGE_KEY = "catcqueue";
 
 /** Backend URL, e.g. "http://localhost:8080". Leave empty to run in the browser only (demo mode). */
-const API_BASE = "";
+const API_BASE = "http://localhost:8080";
 const API_MODE = !!API_BASE; // unchanged so previously saved accounts keep working
 
 /**
@@ -17,6 +17,20 @@ const API_MODE = !!API_BASE; // unchanged so previously saved accounts keep work
 const GOOGLE_CLIENT_ID = "";
 
 const SUBJECTS = [["Programming","Java, web, algorithms"],["Databases","SQL and design"],["Mathematics","Algebra, calculus"],["Physics","Mechanics and more"],["English","Writing and literature"],["Accounting","Basics to advanced"],["Networking","Cisco and security"],["Statistics","Data and probability"]];
+/** Courses offered at sign-up. A course with majors shows a Major dropdown beside it. */
+const COURSES = [
+    ["BS in Computer Engineering", []],
+    ["BS in Electrical Engineering", []],
+    ["BS in Electronics Engineering", []],
+    ["BS in Information Technology", []],
+    ["BS in Computer Science", []],
+    ["Bachelor in Engineering Technology", ["Automotive Technology", "Electronics Technology"]],
+    ["BS in Business Administration", ["Financial Management", "Marketing Management"]],
+    ["BS in Office Administration", []],
+    ["BS in Criminology", []],
+    ["BS in Industrial Security Management", []]
+];
+const YEAR_LEVELS = ["1", "2", "3", "4", "5"];
 const DEPTS = ["IT","Engineering","Business","Education","Arts & Sciences"];
 
 /** Countries offered in the profile form (free text is also accepted). */

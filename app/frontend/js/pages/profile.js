@@ -32,11 +32,13 @@ function renderProfilePage() {
   <label for="bio">About you</label><textarea id="bio" rows="3">${escapeHtml(u.bio)}</textarea>`
         : `<div class="grid2"><div><label for="phone">Contact number</label><input id="phone" type="tel" value="${escapeHtml(u.phone)}"></div>
   <div><label for="hrs">Study hours per week</label><input id="hrs" type="number" min="1" max="80" value="${u.hours || 5}"></div></div>
-  <div class="grid2"><div><label for="sid">Student ID</label><input id="sid" value="${escapeHtml(u.sid || "")}"></div><div><label for="crs">Course and year</label><input id="crs" value="${escapeHtml(u.course || "")}" placeholder="BSIT-3"></div></div>`}
+  <label for="sid">Student ID</label><input id="sid" value="${escapeHtml(u.sid || "")}">
+  ${courseFieldsHtml(u.course)}${u.course && !parseCourse(u.course).prog ? `<p class="mute small">Current: ${escapeHtml(u.course)}. Pick from the lists to update it.</p>` : ""}`}
   ${extraFields}
   <div class="err" role="alert" id="pe"></div>
   <p><button class="primary" id="sv">Save profile</button> <span class="ok" id="ok">${uiState.saved ? "Saved." : ""}</span></p></div>`;
     bindChipToggles(uiState.sel);
+    if (!t) { bindCourseFields(); }
     if (t) {
         bindChipToggles(uiState.days, "d");
     }
@@ -114,7 +116,10 @@ function renderProfilePage() {
             u.hours = +$("#hrs").value || 5;
             const sid = $("#sid").value.trim();
             if (sid && DB.users.some(x => x.id !== u.id && x.sid === sid)) { return $("#pe").textContent = "That Student ID belongs to another account."; }
-            u.sid = sid; u.course = $("#crs").value.trim();
+            const cf = readCourseFields();
+            // Older accounts keep their saved course until a new one is picked.
+            if (cf.error && !(u.course && !$("#crs").value && !$("#yr").value)) { return $("#pe").textContent = cf.error; }
+            u.sid = sid; u.course = cf.error ? u.course : cf.value;
         }
         logActivity(u, "Updated profile");
         save();
